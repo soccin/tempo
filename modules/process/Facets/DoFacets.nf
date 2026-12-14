@@ -1,9 +1,17 @@
+include { facetsDipLogRMap; isFacetsRefit } from '../../function/facets_diplogr'
+
 process DoFacets {
   tag "${idTumor + "__" + idNormal}"
 
+  // Pairs listed in params.facetsDipLogR are refit by DoFacetsRefit, which
+  // publishes the fit to the same paths. Skip publishing this fit for them,
+  // or a cached DoFacets would republish the default fit on -resume.
+  // publishDir is not part of the task hash, so this keeps the cache.
   publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "*.snp_pileup.gz"
-  publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "${tag}_OUT.txt"
-  publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "${outputDir}/*.{Rdata,png,out,seg,txt}"
+  publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "${tag}_OUT.txt",
+    saveAs: { fn -> isFacetsRefit(facetsDipLogRMap(), idTumor, idNormal) ? null : fn }
+  publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "${outputDir}/*.{Rdata,png,out,seg,txt}",
+    saveAs: { fn -> isFacetsRefit(facetsDipLogRMap(), idTumor, idNormal) ? null : fn }
 
   input:
     tuple val(idTumor), val(idNormal), val(target), path(bamTumor), path(baiTumor), path(bamNormal), path(baiNormal)

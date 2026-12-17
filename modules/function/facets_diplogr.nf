@@ -1,3 +1,7 @@
+// Per-pair FACETS settings, each from a CSV named by a parameter:
+//   params.facetsDipLogR    pairs refit with a manual dipLogR
+//   params.facetsUnmatched  pairs whose normal is from another person
+//
 // Manual FACETS dipLogR overrides
 //
 // params.facetsDipLogR is the path to a CSV with the header
@@ -56,7 +60,16 @@ def facetsUseFit(dipLogRMap, defaultFit, refit) {
 // params.facetsUnmatched is the path to a CSV with the header
 // TUMOR_ID,NORMAL_ID,HET_THRESH. For pairs listed there FACETS calls
 // heterozygous SNPs from the tumor (facets unmatched mode): a SNP is het
-// if its tumor allele fraction is between HET_THRESH and 1 - HET_THRESH.
+// if its tumor allele fraction is between HET_THRESH and 1 - HET_THRESH
+// and its tumor depth is at least 50. The depth limit is fixed in
+// facets::procSnps.
+//
+// HET_THRESH must be above 0 and below 0.5, and not 0.25. facets replaces
+// 0.25 by 0.10 in this mode without a message, so the fit would not use
+// the value in the CSV. The default of facets in this mode is 0.10. A
+// lower value keeps more SNPs of LOH regions in a pure tumor: at purity
+// p the minor allele fraction in LOH is (1-p)/2 with two copies and
+// (1-p)/(2-p) with one copy, and a SNP under the threshold is not used.
 //
 // Returns a map from "TUMOR__NORMAL" (String) to HET_THRESH (String).
 // The map is empty when params.facetsUnmatched is not set.

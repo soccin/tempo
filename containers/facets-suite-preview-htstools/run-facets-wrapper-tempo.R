@@ -6,6 +6,10 @@
 # DoFacetsRefit inside that image for every pair. Without the new options
 # every output file is the same as with the image's wrapper.
 #
+# Every difference from the image's wrapper is marked with a comment that
+# starts with "Tempo:". After a change to this file, rerun a matched pair
+# with both wrappers and the same seed and compare the output files.
+#
 suppressPackageStartupMessages({
     library(facetsSuite)
     library(argparse)
@@ -18,7 +22,8 @@ suppressPackageStartupMessages({
 
 args = commandArgs(TRUE)
 if (length(args) == 0) {
-    message('Run run-facets-wrapper.R --help for list of input arguments.')
+    # Tempo: the name of this script
+    message('Run run-facets-wrapper-tempo.R --help for list of input arguments.')
     quit()
 }
 
@@ -58,6 +63,7 @@ parser$add_argument('-l', '--legacy-output', required = FALSE, type = 'logical',
 parser$add_argument('-fl', '--facets-lib-path', required = TRUE,
                     default = '', help = 'path to the facets library. if none provided, uses version available to `library(facets)`')
 
+# Tempo: the two added options
 parser$add_argument('-u', '--unmatched', action = 'store_true', default = FALSE,
                     help = 'Normal is not from the same person: call heterozygous SNPs from the tumor [default %(default)s]')
 parser$add_argument('-ht', '--het-thresh', required = FALSE, type = 'double',
@@ -65,6 +71,7 @@ parser$add_argument('-ht', '--het-thresh', required = FALSE, type = 'double',
 
 args = parser$parse_args()
 
+# Tempo: checks of the two added options.
 # facets::procSnps silently turns het.thresh 0.25 into 0.10 when unmatched,
 # so the threshold must be given explicitly in that mode
 if (args$unmatched && is.null(args$het_thresh)) {
@@ -78,9 +85,21 @@ if (args$unmatched && args$het_thresh == 0.25) {
     stop('--het-thresh 0.25 with --unmatched is replaced by 0.10 inside facets; give 0.10 or another value', call. = F)
 }
 
-# Copy of facetsSuite::run_facets (2.0.8) with het.thresh and unmatched
-# passed to facets::preProcSample instead of the fixed 0.25 and FALSE.
-# Defined here so it masks the package function in facets_iteration.
+# Tempo: run_facets below is a copy from facetsSuite 2.0.8 and replaces the
+# package function. Stop if the image has another version, in which the
+# package function may differ: compare the two, then update the copy and
+# the version here.
+run_facets_copied_from = '2.0.8'
+if (packageVersion('facetsSuite') != run_facets_copied_from) {
+    stop(paste0('run-facets-wrapper-tempo.R has a copy of run_facets from facetsSuite ', run_facets_copied_from,
+                ' but the installed facetsSuite is ', packageVersion('facetsSuite'), '; update the copy'), call. = F)
+}
+
+# Tempo: copy of facetsSuite::run_facets (2.0.8) with het.thresh and
+# unmatched passed to facets::preProcSample instead of the fixed 0.25 and
+# FALSE. Defined here so it masks the package function in facets_iteration.
+# The differences from the package function are the last two arguments and
+# the preProcSample call.
 run_facets = function(read_counts,
                       cval = 100,
                       dipLogR = NULL,
@@ -108,6 +127,7 @@ run_facets = function(read_counts,
     set.seed(seed)
     genome = match.arg(genome)
 
+    # Tempo: het.thresh and unmatched were 0.25 and FALSE
     dat = facets::preProcSample(read_counts, ndepth = ndepth, het.thresh = het_thresh, snp.nbhd = snp_nbhd, cval = 25,
                                 gbuild = genome, hetscale = TRUE, unmatched = unmatched, ndepthmax = 1000)
     out = facets::procSample(dat, cval = cval, min.nhet = min_nhet, dipLogR = dipLogR)
@@ -128,6 +148,7 @@ run_facets = function(read_counts,
          loglik = fit$loglik)
 }
 
+# Tempo: new function.
 # facetsSuite::create_legacy_output always writes "unmatched = FALSE" to
 # the .out file. In unmatched mode, correct that line and record the
 # threshold on it. The line count and the "=" count per line must not
@@ -207,6 +228,7 @@ print_plots = function(outfile,
                         ' | purity=', round(facets_output$purity, 2),
                         ' | ploidy=', round(facets_output$ploidy, 2),
                         ' | dipLogR=', round(facets_output$dipLogR, 2),
+                        # Tempo: the mode and threshold, in unmatched mode only
                         ifelse(args$unmatched, paste0(' | unmatched, het.thresh=', args$het_thresh), ''))
     
     png(file = outfile, width = 850, height = 999, units = 'px', type = 'cairo-png', res = 96)
@@ -262,6 +284,7 @@ facets_iteration = function(name_prefix, ...) {
                         genome = params$genome,
                         seed = params$seed,
                         facets_lib_path = params$facets_lib_path,
+                        # Tempo: the two added arguments
                         het_thresh = args$het_thresh,
                         unmatched = args$unmatched)
     
@@ -363,6 +386,7 @@ if (!is.null(args$purity_cval)) {
     if (args$legacy_output) {
         create_legacy_output(hisens_output, directory, sample_id, args$counts_file, 'hisens', run_details)
         create_legacy_output(purity_output, directory, sample_id, args$counts_file, 'purity', run_details)
+        # Tempo: the next two lines
         fix_legacy_out(directory, sample_id, 'hisens')
         fix_legacy_out(directory, sample_id, 'purity')
     } else {
@@ -372,6 +396,10 @@ if (!is.null(args$purity_cval)) {
     }
     
 } else {
+    # Tempo: this single-pass branch is not reached. --purity-cval has a
+    # default of 100, so args$purity_cval is never NULL. It is kept as in
+    # the image's wrapper and was not tested. Known fault, also in the
+    # image's wrapper: print_run_details below gets dipLogR = output$ploidy.
     name = paste0(directory, '/', sample_id)
 
     output = facets_iteration(name_prefix = name,
@@ -424,6 +452,7 @@ if (!is.null(args$purity_cval)) {
     # Write RDS
     if (args$legacy_output) {
         create_legacy_output(output, directory, sample_id, args$counts_file, '', run_details)
+        # Tempo: the next line
         fix_legacy_out(directory, sample_id, '')
     } else {
         saveRDS(output, paste0(directory, '/', sample_id, '.rds'))

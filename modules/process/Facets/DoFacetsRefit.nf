@@ -2,7 +2,8 @@
 //
 // Reuses the snp-pileup made by DoFacets and reruns the fit half of
 // DoFacets with --dipLogR. The purity fit uses the given dipLogR and the
-// hisens fit reuses the purity fit's dipLogR (run-facets-wrapper.R).
+// hisens fit reuses the purity fit's dipLogR (run-facets-wrapper-tempo.R).
+// A pair listed in params.facetsUnmatched is refit in unmatched mode.
 // Outputs, file names and publish paths match DoFacets, so downstream
 // processes and the published layout are unchanged.
 
@@ -13,7 +14,7 @@ process DoFacetsRefit {
   publishDir "${params.outDir}/somatic/${tag}/facets/${tag}", mode: params.publishDirMode, pattern: "${outputDir}/*.{Rdata,png,out,seg,txt}"
 
   input:
-    tuple val(idTumor), val(idNormal), val(target), path(snpPileup), val(dipLogR)
+    tuple val(idTumor), val(idNormal), val(target), path(snpPileup), val(dipLogR), val(hetThresh)
     path(custom_scripts)
     val(outputDir)
 
@@ -35,6 +36,9 @@ process DoFacetsRefit {
 
   script:
   tag = "${idTumor}__${idNormal}"
+  // As in DoFacets: a pair listed in params.facetsUnmatched stays
+  // unmatched in the refit
+  unmatchedArgs = hetThresh ? "--unmatched --het-thresh ${hetThresh}" : ""
   """
   touch .Rprofile
 
@@ -53,7 +57,7 @@ process DoFacetsRefit {
   fi
   seed=\$((seed+i))
 
-  Rscript /usr/bin/facets-suite/run-facets-wrapper.R \\
+  Rscript ${custom_scripts}/run-facets-wrapper-tempo.R \\
     --cval ${params.facets.cval} \\
     --snp-window-size ${params.facets.snp_nbhd} \\
     --normal-depth ${params.facets.ndepth} \\
@@ -67,6 +71,7 @@ process DoFacetsRefit {
     --facets-lib-path /usr/local/lib/R/site-library \\
     --seed \$seed \\
     --dipLogR=${dipLogR} \\
+    ${unmatchedArgs} \\
     --everything \\
     --legacy-output T
 

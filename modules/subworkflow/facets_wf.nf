@@ -1,7 +1,7 @@
 include { DoFacets }                   from '../process/Facets/DoFacets'
 include { DoFacetsRefit }              from '../process/Facets/DoFacetsRefit'
 include { DoFacetsPreviewQC }          from '../process/Facets/DoFacetsPreviewQC'
-include { facetsDipLogRMap; isFacetsRefit; facetsUseFit } from '../function/facets_diplogr'
+include { facetsDipLogRMap; isFacetsRefit; facetsUseFit; facetsUnmatchedMap; facetsHetThresh } from '../function/facets_diplogr'
 
 workflow facets_wf
 {
@@ -29,8 +29,25 @@ workflow facets_wf
         }
     }
 
+    // Pairs whose normal is from another person (params.facetsUnmatched);
+    // empty if unset
+    def unmatchedMap = facetsUnmatchedMap()
+
+    if (unmatchedMap) {
+      bamFiles
+        .map{ "${it[0]}__${it[1]}".toString() }
+        .toList()
+        .subscribe{ pairIds ->
+          def missing = unmatchedMap.keySet() - pairIds
+          if (missing) {
+            error "facetsUnmatched: pairs not in this run: ${missing.join(', ')}"
+          }
+        }
+    }
+
+    // Each pair with its het threshold: "" for a matched pair
     DoFacets(
-      bamFiles,
+      bamFiles.map{ it + [facetsHetThresh(unmatchedMap, it[0], it[1])] },
       referenceMap.facetsVcf,
       customScripts,
       outputDir
@@ -40,7 +57,7 @@ workflow facets_wf
     DoFacets.out.Facets4FacetsPreview
       .filter{ isFacetsRefit(dipLogRMap, it[0], it[1]) }
       .map{ idTumor, idNormal, target, facetsFiles, snpPileup, facetsDir ->
-        [idTumor, idNormal, target, snpPileup, dipLogRMap["${idTumor}__${idNormal}".toString()]]
+        [idTumor, idNormal, target, snpPileup, dipLogRMap["${idTumor}__${idNormal}".toString()], facetsHetThresh(unmatchedMap, idTumor, idNormal)]
       }.set{ facetsRefitInput }
 
     DoFacetsRefit(

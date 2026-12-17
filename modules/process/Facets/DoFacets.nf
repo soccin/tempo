@@ -14,7 +14,7 @@ process DoFacets {
     saveAs: { fn -> isFacetsRefit(facetsDipLogRMap(), idTumor, idNormal) ? null : fn }
 
   input:
-    tuple val(idTumor), val(idNormal), val(target), path(bamTumor), path(baiTumor), path(bamNormal), path(baiNormal)
+    tuple val(idTumor), val(idNormal), val(target), path(bamTumor), path(baiTumor), path(bamNormal), path(baiNormal), val(hetThresh)
     file(facetsVcf)
     path(custom_scripts)
     val(outputDir)
@@ -39,6 +39,10 @@ process DoFacets {
   script:
   tag = outputFacetsSubdirectory = "${idTumor}__${idNormal}"
   outfile = tag + ".snp_pileup.gz"
+  // hetThresh is "" for a matched pair. For a pair listed in
+  // params.facetsUnmatched it is the threshold, and the fit calls het SNPs
+  // from the tumor.
+  unmatchedArgs = hetThresh ? "--unmatched --het-thresh ${hetThresh}" : ""
   """
   touch .Rprofile
 
@@ -66,7 +70,7 @@ process DoFacets {
   fi
   seed=\$((seed+i))
   
-  Rscript /usr/bin/facets-suite/run-facets-wrapper.R \
+  Rscript ${custom_scripts}/run-facets-wrapper-tempo.R \
     --cval ${params.facets.cval} \
     --snp-window-size ${params.facets.snp_nbhd} \
     --normal-depth ${params.facets.ndepth} \
@@ -79,6 +83,7 @@ process DoFacets {
     --directory ${outputDir} \
     --facets-lib-path /usr/local/lib/R/site-library \
     --seed \$seed \
+    ${unmatchedArgs} \
     --everything \
     --legacy-output T
 

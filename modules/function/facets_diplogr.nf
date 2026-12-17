@@ -50,3 +50,53 @@ def facetsUseFit(dipLogRMap, defaultFit, refit) {
     .filter{ !isFacetsRefit(dipLogRMap, it[0], it[1]) }
     .mix(refit)
 }
+
+// Pairs whose normal is not from the same person
+//
+// params.facetsUnmatched is the path to a CSV with the header
+// TUMOR_ID,NORMAL_ID,HET_THRESH. For pairs listed there FACETS calls
+// heterozygous SNPs from the tumor (facets unmatched mode): a SNP is het
+// if its tumor allele fraction is between HET_THRESH and 1 - HET_THRESH.
+//
+// Returns a map from "TUMOR__NORMAL" (String) to HET_THRESH (String).
+// The map is empty when params.facetsUnmatched is not set.
+
+def facetsUnmatchedMap() {
+  if (!params.facetsUnmatched) {
+    return [:]
+  }
+
+  def csvFile = file(params.facetsUnmatched, checkIfExists: true)
+  def rows = csvFile.splitCsv(header: true)
+  def unmatchedMap = [:]
+
+  rows.each { row ->
+    def idTumor = row.TUMOR_ID?.trim()
+    def idNormal = row.NORMAL_ID?.trim()
+    def hetThresh = row.HET_THRESH?.trim()
+
+    if (!idTumor || !idNormal || !hetThresh) {
+      error "facetsUnmatched: ${csvFile} needs columns TUMOR_ID,NORMAL_ID,HET_THRESH with no empty values; bad row: ${row}"
+    }
+    if (!hetThresh.isDouble() || hetThresh.toDouble() <= 0 || hetThresh.toDouble() >= 0.5) {
+      error "facetsUnmatched: HET_THRESH must be a number above 0 and below 0.5 for ${idTumor}__${idNormal}: ${hetThresh}"
+    }
+    // facets replaces 0.25 by 0.10 in unmatched mode without a message
+    if (hetThresh.toDouble() == 0.25) {
+      error "facetsUnmatched: HET_THRESH 0.25 is replaced by 0.10 inside facets; give 0.10 or another value for ${idTumor}__${idNormal}"
+    }
+
+    def pairId = "${idTumor}__${idNormal}".toString()
+    if (unmatchedMap.containsKey(pairId)) {
+      error "facetsUnmatched: pair ${pairId} is listed more than once in ${csvFile}"
+    }
+    unmatchedMap[pairId] = hetThresh
+  }
+
+  return unmatchedMap
+}
+
+// HET_THRESH of a listed pair; "" for a pair that is not listed
+def facetsHetThresh(unmatchedMap, idTumor, idNormal) {
+  return unmatchedMap["${idTumor}__${idNormal}".toString()] ?: ""
+}
